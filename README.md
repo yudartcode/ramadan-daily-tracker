@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ramadan Daily
 
-## Getting Started
+Pencatat habit harian selama bulan Ramadan. Tanpa akun dan tanpa server: semua data tersimpan di browser, dan aplikasi tetap bisa dipakai saat offline.
 
-First, run the development server:
+## Fitur
+
+- **Hari Ini**: centang habit, isi target angka, tandai hari uzur, lihat streak dan jadwal sholat.
+- **Dashboard**: progres per hari, per sepuluh hari, dan per habit.
+- **Pengaturan**: tema, periode Ramadan, daftar habit, arsip, serta ekspor dan impor JSON.
+- Habit harian, opsional, atau dengan target angka (misalnya 20 halaman Tilawah).
+- Pengingat sahur, buka puasa, dan catat habit lewat file kalender (`.ics`).
+- Arsip untuk setiap Ramadan yang sudah selesai.
+
+## Pengembangan
+
+Butuh Node.js 22.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000 (service worker hanya aktif di production)
+npm run lint
+npm test           # unit test (Vitest)
+npm run build
+npm run test:e2e   # tes browser (Playwright + Chrome), butuh hasil build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Struktur
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `src/app`: halaman, metadata, dan halaman error
+- `src/components`: tampilan (`views/` berisi isi tiap halaman)
+- `src/store`: data aplikasi, penyimpanan browser, dan undo
+- `src/lib`: tanggal, statistik, dan validasi
+- `public/sw.js`: service worker untuk mode offline
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Tanggal 1 Ramadan bawaan (`src/lib/defaults.ts`) adalah perkiraan sampai 2040 dan bisa diubah pengguna.
 
-## Learn More
+Jadwal sholat dihitung di perangkat dengan [adhan](https://github.com/batoulapps/adhan-js) (Subuh 20°, Isya 18°), jadi lokasi tidak dikirim ke mana pun. Hasilnya perkiraan; acuan resmi tetap jadwal Kemenag.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Hasil QA dan rencana pengembangan ada di [QA.md](QA.md).

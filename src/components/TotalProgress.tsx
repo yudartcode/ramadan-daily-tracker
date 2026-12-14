@@ -22,7 +22,7 @@ export default function TotalProgress({ value, size = 132, label = "Total" }: { 
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold tabular-nums">{pct(value, 2)}</span>
+        <span className="text-xl font-bold tabular-nums">{pct(value)}</span>
         <span className="text-[10px] uppercase tracking-widest text-muted">{label}</span>
       </div>
     </div>

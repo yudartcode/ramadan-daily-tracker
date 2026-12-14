@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import AppEffects from "@/components/AppEffects";
 import Footer from "@/components/Footer";
 import Nav from "@/components/Nav";
+import { StorageNotice, UndoToast } from "@/components/Notices";
 import { THEME_INIT_SCRIPT } from "@/lib/themeScript";
 import "./globals.css";
 
@@ -16,8 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Ramadan Daily",
-  description: "Tracking daily habits selama bulan Ramadan",
+  title: { default: "Ramadan Daily", template: "%s | Ramadan Daily" },
+  description: "Catat habit harian selama bulan Ramadan",
 };
 
 export const viewport: Viewport = {
@@ -38,9 +40,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <AppEffects />
         <Nav />
+        <StorageNotice />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-4 pb-8">{children}</main>
         <Footer />
+        <UndoToast />
       </body>
     </html>
   );

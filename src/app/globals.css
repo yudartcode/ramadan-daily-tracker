@@ -15,7 +15,7 @@
   --background: #f6f4ee;
   --foreground: #1c2a24;
   --surface: #ffffff;
-  --muted: #6b7a72;
+  --muted: #5a6861;
   --border: #e3dfd3;
   --primary: #0f6b4f;
   --primary-soft: #dcefe6;
@@ -23,6 +23,10 @@
   --accent-soft: #f6ebd2;
   --hero: #0f6b4f;
   --on-hero: #ffffff;
+  --hero-accent: #ffd98a;
+  --accent-strong: #7d5a10;
+  --control: #76847c;
+  --danger: #c81e1e;
   color-scheme: light;
 }
 
@@ -40,6 +44,10 @@
     --accent-soft: #3a2f17;
     --hero: #12483a;
     --on-hero: #e8efe9;
+    --hero-accent: #e0b25a;
+    --accent-strong: #e0b25a;
+    --control: #6f8278;
+    --danger: #f87171;
     color-scheme: dark;
   }
 }
@@ -56,6 +64,10 @@
   --accent-soft: #3a2f17;
   --hero: #12483a;
   --on-hero: #e8efe9;
+  --hero-accent: #e0b25a;
+  --accent-strong: #e0b25a;
+  --control: #6f8278;
+  --danger: #f87171;
   color-scheme: dark;
 }
 
@@ -71,6 +83,10 @@
   --color-accent-soft: var(--accent-soft);
   --color-hero: var(--hero);
   --color-on-hero: var(--on-hero);
+  --color-hero-accent: var(--hero-accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-control: var(--control);
+  --color-danger: var(--danger);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -85,7 +101,7 @@ input[type="checkbox"].habit-check {
   appearance: none;
   width: 1.25rem;
   height: 1.25rem;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--control);
   border-radius: 0.35rem;
   background: var(--surface);
   cursor: pointer;
@@ -93,7 +109,7 @@ input[type="checkbox"].habit-check {
   place-content: center;
   transition: background 120ms, border-color 120ms;
 }
-input[type="checkbox"].habit-check:hover {
+input[type="checkbox"].habit-check:hover:enabled {
   border-color: var(--primary);
 }
 input[type="checkbox"].habit-check:checked {
@@ -108,7 +124,12 @@ input[type="checkbox"].habit-check:checked::after {
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
-input[type="checkbox"].habit-check:focus-visible {
-  outline: 2px solid var(--accent);
+input[type="checkbox"].habit-check:disabled {
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }

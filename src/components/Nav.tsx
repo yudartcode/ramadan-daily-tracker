@@ -18,11 +18,12 @@ export default function Nav() {
           <Link href="/" className="flex items-center gap-2 font-semibold text-primary">
             <span aria-hidden className="text-accent text-xl">☾</span> Ramadan Daily
           </Link>
-          <nav className="flex gap-1">
+          <nav aria-label="Utama" className="flex gap-1">
             {LINKS.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
+                aria-current={pathname === l.href ? "page" : undefined}
                 className={`rounded-lg px-3 py-1.5 text-sm transition ${
                   pathname === l.href
                     ? "bg-primary text-surface"
@@ -35,11 +36,12 @@ export default function Nav() {
           </nav>
         </div>
       </header>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
+      <nav aria-label="Utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
         {LINKS.map((l) => (
           <Link
             key={l.href}
             href={l.href}
+            aria-current={pathname === l.href ? "page" : undefined}
             className={`flex flex-col items-center gap-0.5 py-2.5 text-xs ${
               pathname === l.href ? "text-primary font-semibold" : "text-muted"
             }`}
