@@ -223,14 +223,11 @@ test("first run: choose habits and start", async ({ page }) => {
   expect((await stored(page)).habits).toHaveLength(9);
 });
 
-test("settings validate the year and habit names", async ({ page }) => {
+test("settings: pick a year, validate habit names", async ({ page }) => {
   await open(page, "settings/");
   const year = page.getByLabel("Tahun (label)");
-  await year.fill("2");
-  await year.blur();
   await expect(year).toHaveValue("2027");
-  await year.fill("1448");
-  await year.blur();
+  await year.selectOption("1448");
   expect((await stored(page)).settings.year).toBe(1448);
 
   const name = page.getByLabel("Nama habit 1", { exact: true });

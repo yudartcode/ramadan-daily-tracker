@@ -8,7 +8,7 @@ import Loading from "@/components/Loading";
 import PlacePicker from "@/components/PlacePicker";
 import ReminderExport from "@/components/ReminderExport";
 import ThemeSelector from "@/components/ThemeSelector";
-import YearInput from "@/components/YearInput";
+import YearSelect from "@/components/YearSelect";
 import { useHydrated } from "@/hooks/useHydrated";
 import { exportBackup } from "@/lib/backup";
 import { formatDate } from "@/lib/dates";
@@ -68,7 +68,7 @@ export default function SettingsView() {
 
       <Card title="Periode Ramadan">
         <div className="grid gap-4 sm:grid-cols-3">
-          <YearInput className={inputCls} year={settings.year} onCommit={(year) => updateSettings({ year })} />
+          <YearSelect className={inputCls} year={settings.year} onChange={(year) => updateSettings({ year })} />
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">Tanggal 1 Ramadan</span>
             <input
