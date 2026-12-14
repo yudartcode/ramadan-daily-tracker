@@ -32,7 +32,7 @@ export default function AppEffects() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     navigator.serviceWorker
-      .register(`/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_ID}`, { updateViaCache: "none" })
+      .register(`${process.env.NEXT_PUBLIC_BASE_PATH}/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_ID}`, { updateViaCache: "none" })
       .catch(() => {
         // Offline support is optional; the app works without it.
       });

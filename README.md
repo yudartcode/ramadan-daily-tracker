@@ -17,12 +17,21 @@ Butuh Node.js 22.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000 (service worker hanya aktif di production)
+npm run dev        # http://localhost:3000/ramadan-daily-tracker (service worker hanya aktif di production)
 npm run lint
 npm test           # unit test (Vitest)
-npm run build
+npm run build      # hasil statis di out/
+npm start          # sajikan out/ seperti GitHub Pages
 npm run test:e2e   # tes browser (Playwright + Chrome), butuh hasil build
 ```
+
+## Deploy
+
+Setiap push ke `main` yang lolos tes otomatis di-deploy ke GitHub Pages: <https://yudartcode.github.io/ramadan-daily-tracker/>.
+
+Sekali di awal: buka **Settings > Pages** di repo GitHub, lalu pilih **Source: GitHub Actions**.
+
+Untuk domain sendiri di root, build dengan `NEXT_PUBLIC_BASE_PATH=""`.
 
 ## Struktur
 

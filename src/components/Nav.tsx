@@ -10,7 +10,8 @@ const LINKS = [
 ];
 
 export default function Nav() {
-  const pathname = usePathname();
+  // The static export uses trailing slashes ("/today/").
+  const pathname = usePathname().replace(/(.)\/$/, "$1");
   return (
     <>
       <header className="sticky top-0 z-30 hidden border-b border-border bg-background/90 backdrop-blur sm:block">

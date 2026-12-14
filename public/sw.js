@@ -1,10 +1,14 @@
 // Offline support. Registered as /sw.js?v=<build id>, so every deploy installs a fresh cache.
 const CACHE = `ramadan-daily-${new URL(self.location.href).searchParams.get("v") ?? "0"}`;
-const PAGES = ["/", "/today", "/settings"];
-const EXTRA = ["/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
+// "/" or "/<repository>/": wherever this file is served from.
+const BASE = new URL("./", self.location.href).pathname;
+const PAGES = ["", "today/", "settings/"].map((p) => BASE + p);
+const EXTRA = ["manifest.webmanifest", "icon.svg", "icon-192.png"].map((p) => BASE + p);
+const STATIC = `${BASE}_next/static/`;
 const NETWORK_TIMEOUT_MS = 4000;
 
-const assetsIn = (text) => [...new Set(text.match(/\/_next\/static\/[^"'\\\s)<>]+?\.(?:js|css|woff2)/g) ?? [])];
+const assetsIn = (text) =>
+  (text.match(/\/_next\/static\/[^"'\\\s)<>]+?\.(?:js|css|woff2)/g) ?? []).map((p) => BASE + p.slice(1));
 
 async function precache() {
   const cache = await caches.open(CACHE);
@@ -59,8 +63,9 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (request.mode === "navigate" && PAGES.includes(url.pathname)) event.respondWith(page(request, url.pathname));
-  else if (url.pathname.startsWith("/_next/static/")) event.respondWith(asset(request));
+  const pathname = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
+  if (request.mode === "navigate" && PAGES.includes(pathname)) event.respondWith(page(request, pathname));
+  else if (url.pathname.startsWith(STATIC)) event.respondWith(asset(request));
   else if (EXTRA.includes(url.pathname)) {
     event.respondWith(fetch(request).catch(async () => (await caches.match(url.pathname)) ?? Response.error()));
   }

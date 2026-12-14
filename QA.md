@@ -24,9 +24,11 @@ Phases 1 to 3 of the plan, plus ENH-02, ENH-07 and ENH-08, are implemented. Sect
 | ENH-08 Reminders and prayer times | Done. Times are calculated on the device (`adhan`, Kemenag angles); reminders are a calendar file (`.ics`) because push notifications need a server |
 | ENH-09 Sync between devices | Not started; needs a backend, accounts and a privacy review |
 
-Checks after the changes: lint, type check, 48 unit tests, 41 browser tests (Chrome, production build) and `npm audit` (0 vulnerabilities) all pass. axe reports no violations on any page in either theme.
+Checks after the changes: lint, type check, 48 unit tests, 43 browser tests (Chrome, exported site under the GitHub Pages path) and `npm audit` (0 vulnerabilities) all pass. axe reports no violations on any page in either theme.
 
 Prayer times were compared with published Jakarta schedules for three days of Ramadan 1447 H and differ by at most two minutes. Other cities were only checked for plausibility, so compare them with the Kemenag schedule before relying on them. Importing the `.ics` file into real calendar apps is untested.
+
+The site is now a static export for GitHub Pages, which cannot send custom headers. For BUG-19 this means the content security policy is a meta tag, and `frame-ancestors`, `nosniff`, `Referrer-Policy` and `Permissions-Policy` are no longer set.
 
 Section 6 still applies: other browsers, physical phones, screen readers and the deployed site are untested.
 

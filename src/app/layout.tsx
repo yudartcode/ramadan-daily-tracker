@@ -7,6 +7,20 @@ import { StorageNotice, UndoToast } from "@/components/Notices";
 import { THEME_INIT_SCRIPT } from "@/lib/themeScript";
 import "./globals.css";
 
+/**
+ * GitHub Pages cannot send headers, so the policy is a meta tag. 'unsafe-inline' is required:
+ * pages are static (no nonce) and both Next.js and the theme script use inline scripts.
+ */
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -37,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
+        <meta httpEquiv="Content-Security-Policy" content={CSP} />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">

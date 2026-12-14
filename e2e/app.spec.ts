@@ -22,7 +22,7 @@ async function open(page: Page, path: string, { seed = base as Seed, time = DAY_
   await page.clock.install({ time: new Date(time) });
   if (seed !== null) {
     const raw = typeof seed === "string" ? seed : JSON.stringify({ state: seed, version: 1 });
-    await page.goto("/icon.svg");
+    await page.goto("icon.svg");
     await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw]);
   }
   await page.goto(path);
@@ -33,19 +33,19 @@ const stored = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getI
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name });
 
 test("ticks survive a reload and reach the dashboard", async ({ page }) => {
-  await open(page, "/today");
+  await open(page, "today/");
   await box(page, "Sahur").check();
   await page.reload();
   await expect(box(page, "Sahur")).toBeChecked();
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByLabel("Sahur hari ke-8")).toBeChecked();
 });
 
 test("two tabs keep each other's ticks", async ({ page, context }) => {
-  await open(page, "/today");
+  await open(page, "today/");
   const other = await context.newPage();
   await other.clock.install({ time: new Date(DAY_8) });
-  await other.goto("/today");
+  await other.goto("today/");
   await box(page, "Sahur").check();
   await box(page, "Puasa").check();
   await expect(box(other, "Puasa")).toBeChecked();
@@ -60,7 +60,7 @@ test.describe("storage problems", () => {
     ["missing habits", { ...base, habits: null }],
   ] as const) {
     test(`${name}: app starts, keeps a copy and says so`, async ({ page }) => {
-      await open(page, "/today", { seed });
+      await open(page, "today/", { seed });
       await expect(page.getByText("Data tersimpan rusak")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Siapkan Ramadanmu" })).toBeVisible();
       expect(await page.evaluate(() => localStorage.getItem("ramadan-daily:damaged"))).toBeTruthy();
@@ -68,7 +68,7 @@ test.describe("storage problems", () => {
   }
 
   test("quirks saved by the first release are repaired, not lost", async ({ page }) => {
-    await open(page, "/today", {
+    await open(page, "today/", {
       seed: {
         settings: { year: 22028, startDate: "kapan", totalDays: 30 },
         habits: [{ id: "a", name: "" }, { id: "b", name: "Puasa" }],
@@ -87,7 +87,7 @@ test.describe("storage problems", () => {
         },
       }),
     );
-    await open(page, "/today", { seed: null });
+    await open(page, "today/", { seed: null });
     await expect(page.getByText("memblokir penyimpanan")).toBeVisible();
     await page.getByRole("button", { name: "Mulai" }).click();
     await box(page, "Puasa").check();
@@ -95,7 +95,7 @@ test.describe("storage problems", () => {
   });
 
   test("full storage: warns until a save succeeds", async ({ page }) => {
-    await open(page, "/today");
+    await open(page, "today/");
     await page.evaluate(() => {
       const w = window as unknown as { real: typeof Storage.prototype.setItem };
       w.real = Storage.prototype.setItem;
@@ -129,7 +129,7 @@ test.describe("backup", () => {
     ["duplicate IDs", { ...base, habits: [base.habits[0], base.habits[0]] }],
   ] as const) {
     test(`import rejects ${name} and keeps current data`, async ({ page }) => {
-      await open(page, "/settings", { seed: { ...base, checks: { a: [true] } } });
+      await open(page, "settings/", { seed: { ...base, checks: { a: [true] } } });
       await importFile(page, data);
       await expect(page.getByText("Gagal mengimpor")).toBeVisible();
       expect((await stored(page)).checks).toEqual({ a: [true] });
@@ -138,7 +138,7 @@ test.describe("backup", () => {
 
   test("export, reset and import round trip; undo reverts", async ({ page }) => {
     page.on("dialog", (d) => d.accept());
-    await open(page, "/settings", { seed: { ...base, checks: { a: [true] } } });
+    await open(page, "settings/", { seed: { ...base, checks: { a: [true] } } });
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByText("Ekspor JSON").click()]);
     const text = readFileSync(await file.path(), "utf8");
     await expect(page.getByText("Backup terakhir: 15 Februari 2027")).toBeVisible();
@@ -158,7 +158,7 @@ test.describe("backup", () => {
   });
 
   test("reminder appears after three active days and can be snoozed", async ({ page }) => {
-    await open(page, "/", { seed: { ...base, checks: { a: [true, true, true] } } });
+    await open(page, "./", { seed: { ...base, checks: { a: [true, true, true] } } });
     await page.getByRole("button", { name: "Nanti" }).click();
     await expect(page.getByText("Belum pernah di-backup")).toBeHidden();
     await page.reload();
@@ -169,7 +169,7 @@ test.describe("backup", () => {
 
 test("undo offer is dropped once newer changes exist", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
-  await open(page, "/settings");
+  await open(page, "settings/");
   await page.getByRole("button", { name: "Hapus Puasa" }).click();
   await expect(page.getByRole("button", { name: "Urungkan" })).toBeVisible();
   await page.getByRole("button", { name: "Turunkan Sahur" }).click();
@@ -177,33 +177,33 @@ test("undo offer is dropped once newer changes exist", async ({ page }) => {
 });
 
 test("the day advances at midnight", async ({ page }) => {
-  await open(page, "/today", { time: "2027-02-15T23:58:00+07:00" });
+  await open(page, "today/", { time: "2027-02-15T23:58:00+07:00" });
   await expect(page.locator("h1")).toHaveText("Hari ke-8");
   await page.clock.runFor(5 * 60_000);
   await expect(page.locator("h1")).toHaveText("Hari ke-9");
 });
 
 test("future days are locked", async ({ page }) => {
-  await open(page, "/");
+  await open(page, "./");
   await expect(page.getByLabel("Sahur hari ke-8")).toBeEnabled();
   await expect(page.getByLabel("Sahur hari ke-9")).toBeDisabled();
 });
 
 test("streak stays visible before today is ticked", async ({ page }) => {
-  await open(page, "/today", { seed: { ...base, checks: { a: Array(7).fill(true) } } });
+  await open(page, "today/", { seed: { ...base, checks: { a: Array(7).fill(true) } } });
   await expect(page.getByText("🔥 7 hari")).toBeVisible();
   await box(page, "Sahur").check();
   await expect(page.getByText("🔥 8 hari")).toBeVisible();
 });
 
 test("29-day month ends on day 29", async ({ page }) => {
-  await open(page, "/", { seed: { ...base, settings: { ...base.settings, totalDays: 29 } } });
+  await open(page, "./", { seed: { ...base, settings: { ...base.settings, totalDays: 29 } } });
   await expect(page.getByText("Hari 21–29")).toBeVisible();
   await expect(page.getByLabel("Sahur hari ke-30")).toHaveCount(0);
 });
 
 test("a finished season is archived and the next one starts empty", async ({ page }) => {
-  await open(page, "/today", { seed: { ...base, checks: { a: [true] } }, time: "2027-03-20T10:00:00+07:00" });
+  await open(page, "today/", { seed: { ...base, checks: { a: [true] } }, time: "2027-03-20T10:00:00+07:00" });
   await page.getByRole("button", { name: "Siapkan Ramadan 2028" }).click();
   await expect(page.getByText(/Ramadan dimulai \d+ hari lagi/)).toBeVisible();
   const s = await stored(page);
@@ -211,12 +211,12 @@ test("a finished season is archived and the next one starts empty", async ({ pag
   expect(s.checks).toEqual({});
   expect(s.habits).toHaveLength(3);
   expect(s.archives[0].checks).toEqual({ a: [true] });
-  await page.goto("/settings");
+  await page.goto("settings/");
   await expect(page.getByText("Ramadan 2027: 1.1%")).toBeVisible();
 });
 
 test("first run: choose habits and start", async ({ page }) => {
-  await open(page, "/today", { seed: null });
+  await open(page, "today/", { seed: null });
   await box(page, "Sahur").check();
   await page.getByRole("button", { name: "Mulai" }).click();
   await expect(page.locator("h1")).toHaveText("Hari ke-8");
@@ -224,7 +224,7 @@ test("first run: choose habits and start", async ({ page }) => {
 });
 
 test("settings validate the year and habit names", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "settings/");
   const year = page.getByLabel("Tahun (label)");
   await year.fill("2");
   await year.blur();
@@ -245,7 +245,7 @@ test("settings validate the year and habit names", async ({ page }) => {
 });
 
 test("theme: arrow keys and browser bar colour", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "settings/");
   await page.getByRole("radio", { name: "Sistem" }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("radio", { name: "Gelap" })).toBeFocused();
@@ -259,12 +259,12 @@ test("theme: arrow keys and browser bar colour", async ({ page }) => {
 const JAKARTA = { label: "Jakarta", lat: -6.18, lng: 106.83, timeZone: "Asia/Jakarta" };
 
 test("target habit: done when the amount is reached", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "settings/");
   await page.getByLabel("Jenis Puasa").selectOption("target");
   await page.getByLabel("Target Puasa").fill("3");
   await page.getByLabel("Satuan Puasa").fill("halaman");
   await page.getByLabel("Satuan Puasa").blur();
-  await page.goto("/today");
+  await page.goto("today/");
   await expect(page.getByText("dari 3 halaman")).toBeVisible();
   await page.getByLabel("Jumlah Puasa").fill("2");
   await expect(box(page, "Puasa")).not.toBeChecked();
@@ -279,9 +279,9 @@ test("target habit: done when the amount is reached", async ({ page }) => {
 });
 
 test("optional habit does not lower the score", async ({ page }) => {
-  await open(page, "/settings");
+  await open(page, "settings/");
   await page.getByLabel("Jenis Tarawih").selectOption("optional");
-  await page.goto("/today");
+  await page.goto("today/");
   await box(page, "Sahur").check();
   await box(page, "Puasa").check();
   await expect(page.getByText("2/2 habit selesai")).toBeVisible();
@@ -289,31 +289,31 @@ test("optional habit does not lower the score", async ({ page }) => {
 
 test("excused day does not lower the score or break a streak", async ({ page }) => {
   const days = (n: number) => Array(n).fill(true);
-  await open(page, "/today", { seed: { ...base, checks: { a: days(6), b: days(6), c: days(6) } } });
+  await open(page, "today/", { seed: { ...base, checks: { a: days(6), b: days(6), c: days(6) } } });
   await page.getByRole("button", { name: "Sebelumnya" }).click();
   await page.getByRole("checkbox", { name: /Hari uzur/ }).check();
   await expect(page.getByText("0 habit selesai, hari uzur")).toBeVisible();
   await page.getByRole("button", { name: "Ke hari ini" }).click();
   await expect(page.getByText("🔥 6 hari")).toHaveCount(3);
   for (const name of ["Sahur", "Puasa", "Tarawih"]) await box(page, name).check();
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText("100.0% sampai hari ini")).toBeVisible();
 });
 
 test("prayer times: pick a city, next time is shown, location is not exported", async ({ page }) => {
-  await open(page, "/today", { time: "2027-02-15T17:30:00+07:00" });
+  await open(page, "today/", { time: "2027-02-15T17:30:00+07:00" });
   await page.getByRole("link", { name: "Pilih lokasi" }).click();
   await page.getByLabel("Kota terdekat").selectOption("Jakarta");
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByText("Ekspor JSON").click()]);
   expect(readFileSync(await file.path(), "utf8")).not.toContain("Jakarta");
-  await page.goto("/today");
+  await page.goto("today/");
   await expect(page.getByText(/Buka puasa 4\d menit lagi/)).toBeVisible();
   await page.clock.runFor(60 * 60_000);
   await expect(page.getByText(/Isya .* lagi/)).toBeVisible();
 });
 
 test("prayer times: device location is rounded, refusal is explained", async ({ page, context }) => {
-  await open(page, "/settings");
+  await open(page, "settings/");
   await page.getByRole("button", { name: "Pakai lokasi saya" }).click();
   await expect(page.getByText(/Izin lokasi ditolak|Lokasi tidak ditemukan/)).toBeVisible();
   await context.grantPermissions(["geolocation"]);
@@ -324,17 +324,33 @@ test("prayer times: device location is rounded, refusal is explained", async ({ 
 });
 
 test("reminder file has an alarm per day and reminder", async ({ page }) => {
-  await open(page, "/settings", { seed: { ...base, place: JAKARTA } });
+  await open(page, "settings/", { seed: { ...base, place: JAKARTA } });
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Unduh pengingat/ }).click()]);
   expect(file.suggestedFilename()).toBe("pengingat-ramadan-2027.ics");
   expect(readFileSync(await file.path(), "utf8").match(/BEGIN:VALARM/g)).toHaveLength(90);
 });
 
+test("installable: manifest and its icons resolve under the base path", async ({ page, request, baseURL }) => {
+  await open(page, "./");
+  const url = new URL((await page.locator("link[rel=manifest]").getAttribute("href"))!, baseURL).href;
+  const manifest = await (await request.get(url)).json();
+  expect(new URL(manifest.start_url, url).href).toBe(`${baseURL}today/`);
+  for (const path of [manifest.start_url, ...manifest.icons.map((i: { src: string }) => i.src)]) {
+    expect((await request.get(new URL(path, url).href)).status(), path).toBe(200);
+  }
+});
+
+test("navigation marks the current page, also without a trailing slash", async ({ page }) => {
+  await open(page, "today");
+  await expect(page).toHaveURL(/\/today\/$/);
+  await expect(page.locator("header a[aria-current=page]")).toHaveText("Hari Ini");
+});
+
 test("offline: every page loads, ticks are saved, links work", async ({ page, context }) => {
-  await open(page, "/today");
+  await open(page, "today/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
-  for (const path of ["/", "/settings", "/today"]) {
+  for (const path of ["./", "settings/", "today/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
   }
@@ -345,11 +361,11 @@ test("offline: every page loads, ticks are saved, links work", async ({ page, co
 
 test("phone: today's column is in view and nothing overflows", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 780 });
-  await open(page, "/", { seed: { ...base, habits: [...base.habits, { id: "w", name: "W".repeat(300) }] } });
+  await open(page, "./", { seed: { ...base, habits: [...base.habits, { id: "w", name: "W".repeat(300) }] } });
   const x = (await page.getByLabel("Sahur hari ke-8").boundingBox())!.x;
   expect(x).toBeGreaterThan(137);
   expect(x).toBeLessThan(290);
-  for (const path of ["/", "/today", "/settings"]) {
+  for (const path of ["./", "today/", "settings/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
@@ -359,7 +375,7 @@ test("phone: today's column is in view and nothing overflows", async ({ page }) 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accessibility, ${colorScheme}`, () => {
     test.use({ colorScheme });
-    for (const path of ["/", "/today", "/settings", "/tidak-ada"]) {
+    for (const path of ["./", "today/", "settings/", "tidak-ada"]) {
       test(path, async ({ page }) => {
         await open(page, path, { seed: { ...base, checks: { a: Array(8).fill(true) }, archives: [{ ...base, id: "x" }], place: JAKARTA, excused: [5],
           habits: [base.habits[0], { ...base.habits[1], kind: "optional" }, { ...base.habits[2], kind: "target", target: 20, unit: "halaman" }] } });
@@ -367,23 +383,23 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
     }
     test("first run", async ({ page }) => {
-      await open(page, "/", { seed: null });
+      await open(page, "./", { seed: null });
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
   });
 }
 
-test("no console errors, titles and security headers are set", async ({ page }) => {
+test("no console errors, titles and content security policy are set", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
-  const titles = { "/": "Dashboard", "/today": "Hari Ini", "/settings": "Pengaturan" };
-  await open(page, "/");
+  const titles = { "./": "Dashboard", "today/": "Hari Ini", "settings/": "Pengaturan" };
+  await open(page, "./");
   for (const [path, title] of Object.entries(titles)) {
     const res = await page.goto(path);
     await expect(page).toHaveTitle(`${title} | Ramadan Daily`);
-    expect(res!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
-    expect(res!.headers()["x-powered-by"]).toBeUndefined();
+    expect(res!.status()).toBe(200);
+    await expect(page.locator("meta[http-equiv=Content-Security-Policy]")).toHaveAttribute("content", /object-src 'none'/);
   }
   expect(errors).toEqual([]);
 });
