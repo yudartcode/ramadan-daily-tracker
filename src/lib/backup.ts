@@ -11,7 +11,7 @@ export function download(filename: string, text: string, type = "application/jso
 
 export function exportBackup() {
   // `place` is left out on purpose: backup files get shared, and a location is personal.
-  const { settings, habits, checks, amounts, excused, archives, markExported } = useRamadanStore.getState();
-  download(`ramadan-daily-${settings.year}.json`, JSON.stringify({ settings, habits, checks, amounts, excused, archives }, null, 2));
+  const { settings, habits, checks, amounts, excused, archives, quran, markExported } = useRamadanStore.getState();
+  download(`ramadan-daily-${settings.year}.json`, JSON.stringify({ settings, habits, checks, amounts, excused, archives, quran }, null, 2));
   markExported();
 }

@@ -5,6 +5,7 @@ Pencatat habit harian selama bulan Ramadan. Tanpa akun dan tanpa server: semua d
 ## Fitur
 
 - **Hari Ini**: centang habit, isi target angka, tandai hari uzur, lihat streak dan jadwal sholat.
+- **Al-Qur'an**: target khatam, pembaca 114 surah (Arab, latin, terjemahan), bookmark, dan lanjutkan membaca.
 - **Dashboard**: progres per hari, per sepuluh hari, dan per habit.
 - **Pengaturan**: tema, periode Ramadan, daftar habit, arsip, serta ekspor dan impor JSON.
 - Habit harian, opsional, atau dengan target angka (misalnya 20 halaman Tilawah).
@@ -44,5 +45,9 @@ Untuk domain sendiri di root, build dengan `NEXT_PUBLIC_BASE_PATH=""`.
 Tanggal 1 Ramadan bawaan (`src/lib/defaults.ts`) adalah perkiraan sampai 2040 dan bisa diubah pengguna.
 
 Jadwal sholat dihitung di perangkat dengan [adhan](https://github.com/batoulapps/adhan-js) (Subuh 20°, Isya 18°), jadi lokasi tidak dikirim ke mana pun. Hasilnya perkiraan; acuan resmi tetap jadwal Kemenag.
+
+Teks Al-Qur'an diambil dari [EQuran.id](https://equran.id/apidev/v2) (data Kemenag RI) saat surah pertama kali dibuka, lalu disimpan di perangkat untuk dibaca offline. Hanya nomor surah yang dikirim. Halaman khatam mengikuti mushaf Madinah 604 halaman; batas halaman dan juz ada di `src/lib/quranMeta.ts`.
+
+Halaman khatam per hari disimpan sebagai jumlah harian habit tilawah, jadi keduanya selalu sama.
 
 Hasil QA dan rencana pengembangan ada di [QA.md](QA.md).

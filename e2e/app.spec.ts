@@ -275,6 +275,106 @@ test("target habit: done when the amount is reached", async ({ page }) => {
   await expect(page.getByLabel("Jumlah Puasa")).toHaveValue("3");
 });
 
+/** Stands in for EQuran.id. Counts requests, and can be switched to failing. */
+async function mockQuran(page: Page) {
+  const api = { calls: 0, down: false };
+  await page.context().route("https://equran.id/**", (route) => {
+    api.calls++;
+    if (api.down) return route.abort();
+    const surah = Number(new URL(route.request().url()).pathname.split("/").pop());
+    const count = { 1: 7, 2: 286, 108: 3 }[surah] ?? 0;
+    const ayat = Array.from({ length: count }, (_, i) => ({
+      nomorAyat: i + 1, teksArab: "الۤمّۤ", teksLatin: `latin ${surah}:${i + 1}`, teksIndonesia: `arti ${surah}:${i + 1}`,
+    }));
+    return route.fulfill({ json: { data: { ayat } }, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  return api;
+}
+
+const TILAWAH = { ...base, habits: [...base.habits, { id: "t", name: "Tilawah Al-Qur'an" }] };
+
+test("khatam: plan, read, undo, resume, and the habit follows", async ({ page }) => {
+  await mockQuran(page);
+  await open(page, "quran/", { seed: TILAWAH });
+  // Day 8 of 30: 604 pages over the 23 days left.
+  await expect(page.getByText("Sekitar 27 halaman per hari")).toBeVisible();
+  await page.getByRole("button", { name: "Buat target" }).click();
+  await expect(page.getByText("Hari ini 0 dari 27 halaman")).toBeVisible();
+  expect((await stored(page)).habits[3]).toEqual({ id: "t", name: "Tilawah Al-Qur'an", kind: "target", target: 27, unit: "halaman" });
+
+  await page.getByLabel(/Selesai sampai halaman/).fill("1");
+  await page.getByRole("button", { name: "Simpan" }).click();
+  await page.getByRole("link", { name: /Lanjutkan membaca/ }).click();
+  await expect(page.locator("h1")).toHaveText("Al-Baqarah");
+  await page.getByRole("button", { name: "Baca sampai sini Al-Baqarah: 7", exact: true }).click();
+  await expect(page.getByText("terakhir dibaca")).toBeVisible();
+  expect((await stored(page)).amounts.t[7]).toBe(2);
+  await page.getByRole("button", { name: "Baca sampai sini Al-Baqarah: 255", exact: true }).click();
+  expect((await stored(page)).checks.t[7]).toBe(true);
+  await page.getByRole("button", { name: "Urungkan" }).click();
+  expect((await stored(page)).amounts.t[7]).toBe(2);
+  expect((await stored(page)).checks.t?.[7] ?? false).toBe(false);
+
+  await page.goto("today/");
+  await expect(page.getByLabel("Jumlah Tilawah Al-Qur'an")).toHaveValue("2");
+  await page.getByRole("button", { name: "Tambah Tilawah Al-Qur'an" }).click();
+  await expect(page.getByText("Halaman 3 dari 604 selesai")).toBeVisible();
+  await page.getByRole("link", { name: /Lanjut khatam/ }).click();
+  await expect(page).toHaveURL(/surat=2&ayat=17$/);
+  await expect(page.locator("#ayat-17")).toBeInViewport();
+});
+
+test("khatam: deleting its habit removes the plan, undo brings it back", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  const habits = [...base.habits, { id: "t", name: "Tilawah", kind: "target", target: 21, unit: "halaman" }];
+  await open(page, "settings/", { seed: { ...base, habits, quran: { khatam: { habitId: "t", times: 1, start: 0 } } } });
+  await page.getByRole("button", { name: "Hapus Tilawah" }).click();
+  expect((await stored(page)).quran.khatam).toBeNull();
+  await page.getByRole("button", { name: "Urungkan" }).click();
+  expect((await stored(page)).quran.khatam.habitId).toBe("t");
+});
+
+test("khatam: pages read before Ramadan count, but not for any day", async ({ page }) => {
+  await open(page, "quran/", { seed: TILAWAH, time: "2027-01-10T10:00:00+07:00" });
+  await page.getByRole("button", { name: "Buat target" }).click();
+  await page.getByLabel(/Selesai sampai halaman/).fill("40");
+  await page.getByRole("button", { name: "Simpan" }).click();
+  await expect(page.getByText("Ramadan dimulai 29 hari lagi. Perlu sekitar 19 halaman per hari.")).toBeVisible();
+  const s = await stored(page);
+  expect(s.quran.khatam.start).toBe(40);
+  expect(s.amounts.t).toEqual([]);
+});
+
+test("reader: options, bookmarks, surah search, unknown surah", async ({ page }) => {
+  await mockQuran(page);
+  await open(page, "quran/");
+  await page.getByLabel("Cari surah").fill("kausar");
+  await page.getByRole("link", { name: /Al-Kau[sṡ]ar/ }).click();
+  await expect(page.getByText("latin 108:1")).toBeVisible();
+  await page.getByLabel("Latin").uncheck();
+  await expect(page.getByText("latin 108:1")).toBeHidden();
+  await page.getByRole("button", { name: /Bookmark .*: 3/ }).click();
+  await page.getByRole("link", { name: "Daftar surah" }).click();
+  await expect(page.getByRole("heading", { name: "Bookmark (1)" })).toBeVisible();
+  await page.goto("quran/baca/?surat=200");
+  await expect(page.locator("h1")).toHaveText("Surah tidak ditemukan");
+});
+
+test("reader: opened surahs work without a connection, others can be retried", async ({ page }) => {
+  const api = await mockQuran(page);
+  await open(page, "quran/baca/?surat=108");
+  await expect(page.getByText("arti 108:3")).toBeVisible();
+  expect(api.calls).toBe(1);
+  api.down = true;
+  await page.reload();
+  await expect(page.getByText("arti 108:3")).toBeVisible();
+  await page.goto("quran/baca/?surat=1");
+  await expect(page.getByText("belum bisa dimuat")).toBeVisible();
+  api.down = false;
+  await page.getByRole("button", { name: "Coba lagi" }).click();
+  await expect(page.getByText("arti 1:7")).toBeVisible();
+});
+
 test("optional habit does not lower the score", async ({ page }) => {
   await open(page, "settings/");
   await page.getByLabel("Jenis Tarawih").selectOption("optional");
@@ -347,7 +447,7 @@ test("offline: every page loads, ticks are saved, links work", async ({ page, co
   await open(page, "today/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
-  for (const path of ["./", "settings/", "today/"]) {
+  for (const path of ["./", "quran/", "quran/baca/?surat=2", "settings/", "today/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
   }
@@ -362,7 +462,7 @@ test("phone: today's column is in view and nothing overflows", async ({ page }) 
   const x = (await page.getByLabel("Sahur hari ke-8").boundingBox())!.x;
   expect(x).toBeGreaterThan(137);
   expect(x).toBeLessThan(290);
-  for (const path of ["./", "today/", "settings/"]) {
+  for (const path of ["./", "today/", "settings/", "quran/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
@@ -372,10 +472,13 @@ test("phone: today's column is in view and nothing overflows", async ({ page }) 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accessibility, ${colorScheme}`, () => {
     test.use({ colorScheme });
-    for (const path of ["./", "today/", "settings/", "tidak-ada"]) {
+    for (const path of ["./", "today/", "settings/", "tidak-ada", "quran/", "quran/baca/?surat=108"]) {
       test(path, async ({ page }) => {
+        await mockQuran(page);
         await open(page, path, { seed: { ...base, checks: { a: Array(8).fill(true) }, archives: [{ ...base, id: "x" }], place: JAKARTA, excused: [5],
+          quran: { khatam: { habitId: "c", times: 2, start: 30 }, last: { surah: 108, ayah: 1 }, bookmarks: [{ surah: 2, ayah: 255 }] },
           habits: [base.habits[0], { ...base.habits[1], kind: "optional" }, { ...base.habits[2], kind: "target", target: 20, unit: "halaman" }] } });
+        if (path.includes("baca")) await expect(page.getByText("arti 108:3")).toBeVisible();
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       });
     }
@@ -388,10 +491,11 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("no console errors, titles and content security policy are set", async ({ page }) => {
   const errors: string[] = [];
+  const titles = { "./": "Dashboard", "today/": "Hari Ini", "settings/": "Pengaturan", "quran/": "Al-Qur'an" };
+  await open(page, "./");
+  // Only now: seeding opens a bare SVG, for which Chrome may ask for a favicon outside the base path.
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
-  const titles = { "./": "Dashboard", "today/": "Hari Ini", "settings/": "Pengaturan" };
-  await open(page, "./");
   for (const [path, title] of Object.entries(titles)) {
     const res = await page.goto(path);
     await expect(page).toHaveTitle(`${title} | Ramadan Daily`);

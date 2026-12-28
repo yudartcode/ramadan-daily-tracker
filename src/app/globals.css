@@ -133,3 +133,8 @@ input[type="checkbox"].habit-check:disabled {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
+
+.quran-text {
+  font-family: var(--font-quran), serif;
+  direction: rtl;
+}

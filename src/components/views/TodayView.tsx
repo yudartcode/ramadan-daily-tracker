@@ -4,6 +4,7 @@ import { useState } from "react";
 import Loading from "@/components/Loading";
 import TotalProgress from "@/components/TotalProgress";
 import HabitItem from "@/components/HabitItem";
+import KhatamLink from "@/components/KhatamLink";
 import PeriodNotice from "@/components/PeriodNotice";
 import PrayerCard from "@/components/PrayerCard";
 import Setup from "@/components/Setup";
@@ -73,6 +74,8 @@ export default function TodayView() {
       </div>
 
       <PrayerCard date={dateForDay(settings, day)} />
+
+      <KhatamLink />
 
       <ul className="flex flex-col gap-2">
         {habits.map((h) => {

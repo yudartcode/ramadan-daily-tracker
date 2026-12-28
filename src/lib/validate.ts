@@ -1,6 +1,7 @@
 import { isValid, parseISO } from "date-fns";
-import { defaultStartDate, newId } from "./defaults";
-import { MAX_AMOUNT, MAX_UNIT, type AppData, type Habit, type HabitKind, type Place, type RamadanData, type Season, type Settings } from "./types";
+import { defaultQuran, defaultStartDate, newId } from "./defaults";
+import { isAyahRef, sameAyah, TOTAL_PAGES } from "./quran";
+import { MAX_AMOUNT, MAX_KHATAM, MAX_UNIT, type AppData, type AyahRef, type Habit, type HabitKind, type Khatam, type Place, type Quran, type RamadanData, type Season, type Settings } from "./types";
 
 export const MIN_YEAR = 1400; // allows Hijri labels such as 1448
 export const MAX_YEAR = 2100;
@@ -117,14 +118,45 @@ function parseArchives(x: unknown, repair: boolean): Season[] {
   });
 }
 
-/** `archives` is undefined when the file predates seasons, so the caller can keep its own. */
-export type ImportedData = RamadanData & { archives?: Season[] };
+/** A plan only makes sense with the habit that holds its pages. */
+export const khatamFor = (khatam: Khatam | null, habits: Habit[]): Khatam | null =>
+  khatam && habits.some((h) => h.id === khatam.habitId && h.target) ? khatam : null;
+
+const parseRef = (x: unknown): AyahRef | null =>
+  isObj(x) && isAyahRef(x.surah, x.ayah) ? { surah: x.surah as number, ayah: x.ayah as number } : null;
+
+function parseKhatam(x: unknown): Khatam | null {
+  if (!isObj(x) || typeof x.habitId !== "string") return null;
+  const { habitId, times, start } = x;
+  if (!isAmount(times) || times < 1 || times > MAX_KHATAM) return null;
+  return { habitId, times, start: isAmount(start) && start <= times * TOTAL_PAGES ? start : 0 };
+}
+
+/** Lenient in both modes: a broken bookmark is no reason to refuse someone's backup. */
+function parseQuran(x: unknown, habits: Habit[]): Quran {
+  if (!isObj(x)) return defaultQuran();
+  const refs = (Array.isArray(x.bookmarks) ? x.bookmarks : []).map(parseRef).filter((r) => r !== null);
+  return {
+    khatam: khatamFor(parseKhatam(x.khatam), habits),
+    last: parseRef(x.last),
+    bookmarks: refs.filter((r, i) => refs.findIndex((o) => sameAyah(o, r)) === i),
+    showLatin: x.showLatin !== false,
+    showTranslation: x.showTranslation !== false,
+  };
+}
+
+/** `archives` and `quran` are undefined when the file predates them, so the caller can keep its own. */
+export type ImportedData = RamadanData & { archives?: Season[]; quran?: Quran };
 
 /** Validates an imported file. Throws an Error with an Indonesian message. */
 export function parseImport(x: unknown): ImportedData {
   const data = parseData(x, false);
-  const { archives } = x as Obj;
-  return archives === undefined ? data : { ...data, archives: parseArchives(archives, false) };
+  const { archives, quran } = x as Obj;
+  return {
+    ...data,
+    ...(archives !== undefined && { archives: parseArchives(archives, false) }),
+    ...(quran !== undefined && { quran: parseQuran(quran, data.habits) }),
+  };
 }
 
 function parsePlace(x: unknown): Place | null {
@@ -148,6 +180,7 @@ export function parseStored(x: unknown): AppData {
   return {
     ...data,
     archives: parseArchives(o.archives, true),
+    quran: parseQuran(o.quran, data.habits),
     place: parsePlace(o.place),
     lastExportAt: timestamp(o.lastExportAt),
     backupSnoozedAt: timestamp(o.backupSnoozedAt),

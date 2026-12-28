@@ -3,8 +3,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { defaultData, defaultStartDate, newId, settingsFor } from "@/lib/defaults";
-import { MAX_HABIT_NAME, type AppData, type Habit, type Place, type Settings } from "@/lib/types";
-import type { ImportedData } from "@/lib/validate";
+import { findTilawahHabit, moveTotal, pagesDone, sameAyah, sum, totalAtPage, TOTAL_PAGES } from "@/lib/quran";
+import { MAX_AMOUNT, MAX_HABIT_NAME, type AppData, type AyahRef, type Habit, type Place, type Quran, type Settings } from "@/lib/types";
+import { khatamFor, type ImportedData } from "@/lib/validate";
 import { safeStorage, STORAGE_KEY, STORAGE_VERSION } from "./safeStorage";
 
 type Actions = {
@@ -22,6 +23,15 @@ type Actions = {
   finishSetup: (setup?: { settings: Settings; habits: Habit[] }) => void;
   startNextSeason: () => void;
   removeArchive: (id: string) => void;
+  /** Links a plan to the tilawah habit (made when missing). `page`: pages already read; `dailyPages`: the habit's target. */
+  startKhatam: (plan: { times: number; page: number; dailyPages: number }) => void;
+  stopKhatam: () => void;
+  /** `day` is 0 before Ramadan. `page`: pages done in the current round. */
+  setKhatamPage: (page: number, day: number) => void;
+  /** Remembers the last ayah read. With a day, it also moves the khatam plan. */
+  readUpTo: (ref: AyahRef, day: number | null) => void;
+  toggleBookmark: (ref: AyahRef) => void;
+  setReader: (patch: Partial<Pick<Quran, "showLatin" | "showTranslation">>) => void;
   markExported: () => void;
   snoozeBackup: () => void;
   importData: (data: ImportedData) => void;
@@ -39,6 +49,28 @@ function withDay<T>(row: T[] | undefined, day: number, value: T, empty: T): T[] 
   return next;
 }
 
+/** State changes that bring the khatam plan to `page` in its current round. */
+function khatamAt(s: AppData, page: number, day: number): Partial<AppData> {
+  const { khatam } = s.quran;
+  const habit = s.habits.find((h) => h.id === khatam?.habitId);
+  if (!khatam || !habit?.target) return {};
+  const before = s.amounts[habit.id] ?? [];
+  const total = khatam.start + sum(before);
+  const { row, start } = moveTotal(before, khatam.start, day, totalAtPage(total, khatam.times, page));
+  let ticks = s.checks[habit.id] ?? [];
+  row.forEach((amount, i) => {
+    if (amount === (before[i] ?? 0)) return;
+    // Reading more never removes a tick, for example one set before pages were counted.
+    const done = amount >= habit.target! || (amount > (before[i] ?? 0) && ticks[i] === true);
+    if (done !== (ticks[i] === true)) ticks = withDay(ticks, i + 1, done, false);
+  });
+  return {
+    amounts: { ...s.amounts, [habit.id]: row.map((n) => Math.min(MAX_AMOUNT, n)) },
+    checks: { ...s.checks, [habit.id]: ticks },
+    quran: { ...s.quran, khatam: { ...khatam, start } },
+  };
+}
+
 export const pickData = (s: AppData): AppData => ({
   settings: s.settings,
   habits: s.habits,
@@ -46,6 +78,7 @@ export const pickData = (s: AppData): AppData => ({
   amounts: s.amounts,
   excused: s.excused,
   archives: s.archives,
+  quran: s.quran,
   place: s.place,
   lastExportAt: s.lastExportAt,
   backupSnoozedAt: s.backupSnoozedAt,
@@ -108,7 +141,8 @@ export const useRamadanStore = create<RamadanStore>()(
           const amounts = { ...s.amounts };
           delete checks[habitId];
           delete amounts[habitId];
-          return { habits: s.habits.filter((h) => h.id !== habitId), checks, amounts, onboarded: true };
+          const habits = s.habits.filter((h) => h.id !== habitId);
+          return { habits, checks, amounts, quran: { ...s.quran, khatam: khatamFor(s.quran.khatam, habits) }, onboarded: true };
         }),
 
       moveHabit: (habitId, dir) =>
@@ -141,15 +175,55 @@ export const useRamadanStore = create<RamadanStore>()(
           checks: {},
           amounts: {},
           excused: [],
+          quran: { ...s.quran, khatam: s.quran.khatam && { ...s.quran.khatam, start: 0 } },
         })),
 
       removeArchive: (id) => set((s) => ({ archives: s.archives.filter((a) => a.id !== id) })),
 
+      startKhatam: ({ times, page, dailyPages }) =>
+        set((s) => {
+          const found = findTilawahHabit(s.habits);
+          const plan = { kind: "target", target: dailyPages, unit: "halaman" } as const;
+          const habit: Habit = found ? { ...found, ...plan } : { id: newId(), name: "Khatam Al-Qur'an", ...plan };
+          // Amounts left from when the habit counted something else are not pages.
+          const row = found?.kind === "target" ? (s.amounts[habit.id] ?? []) : [];
+          const start = Math.max(0, Math.min(page, times * TOTAL_PAGES) - sum(row));
+          return {
+            habits: found ? s.habits.map((h) => (h.id === habit.id ? habit : h)) : [...s.habits, habit],
+            amounts: { ...s.amounts, [habit.id]: row },
+            quran: { ...s.quran, khatam: { habitId: habit.id, times, start } },
+          };
+        }),
+
+      stopKhatam: () => set((s) => ({ quran: { ...s.quran, khatam: null } })),
+
+      setKhatamPage: (page, day) => set((s) => khatamAt(s, page, day)),
+
+      readUpTo: (ref, day) =>
+        set((s) => {
+          const moved = day === null ? {} : khatamAt(s, pagesDone(ref), day);
+          return { ...moved, quran: { ...(moved.quran ?? s.quran), last: ref } };
+        }),
+
+      toggleBookmark: (ref) =>
+        set((s) => {
+          const others = s.quran.bookmarks.filter((b) => !sameAyah(b, ref));
+          const bookmarks = others.length < s.quran.bookmarks.length ? others : [ref, ...others];
+          return { quran: { ...s.quran, bookmarks } };
+        }),
+
+      setReader: (patch) => set((s) => ({ quran: { ...s.quran, ...patch } })),
+
       markExported: () => set({ lastExportAt: new Date().toISOString() }),
       snoozeBackup: () => set({ backupSnoozedAt: new Date().toISOString() }),
 
-      importData: ({ archives, ...data }) =>
-        set((s) => ({ ...data, archives: archives ?? s.archives, onboarded: true })),
+      importData: ({ archives, quran, ...data }) =>
+        set((s) => ({
+          ...data,
+          archives: archives ?? s.archives,
+          quran: quran ?? { ...s.quran, khatam: khatamFor(s.quran.khatam, data.habits) },
+          onboarded: true,
+        })),
 
       restore: (data) => set(data),
 

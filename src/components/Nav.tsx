@@ -6,12 +6,14 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/", label: "Dashboard", icon: "▦" },
   { href: "/today", label: "Hari Ini", icon: "✓" },
+  { href: "/quran", label: "Al-Qur'an", icon: "۞" },
   { href: "/settings", label: "Pengaturan", icon: "⚙" },
 ];
 
 export default function Nav() {
   // The static export uses trailing slashes ("/today/").
   const pathname = usePathname().replace(/(.)\/$/, "$1");
+  const isCurrent = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
   return (
     <>
       <header className="sticky top-0 z-30 hidden border-b border-border bg-background/90 backdrop-blur sm:block">
@@ -24,9 +26,9 @@ export default function Nav() {
               <Link
                 key={l.href}
                 href={l.href}
-                aria-current={pathname === l.href ? "page" : undefined}
+                aria-current={isCurrent(l.href) ? "page" : undefined}
                 className={`rounded-lg px-3 py-1.5 text-sm transition ${
-                  pathname === l.href
+                  isCurrent(l.href)
                     ? "bg-primary text-surface"
                     : "text-muted hover:bg-primary-soft hover:text-foreground"
                 }`}
@@ -37,14 +39,14 @@ export default function Nav() {
           </nav>
         </div>
       </header>
-      <nav aria-label="Utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
+      <nav aria-label="Utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
         {LINKS.map((l) => (
           <Link
             key={l.href}
             href={l.href}
-            aria-current={pathname === l.href ? "page" : undefined}
+            aria-current={isCurrent(l.href) ? "page" : undefined}
             className={`flex flex-col items-center gap-0.5 py-2.5 text-xs ${
-              pathname === l.href ? "text-primary font-semibold" : "text-muted"
+              isCurrent(l.href) ? "text-primary font-semibold" : "text-muted"
             }`}
           >
             <span aria-hidden className="text-lg leading-none">{l.icon}</span>

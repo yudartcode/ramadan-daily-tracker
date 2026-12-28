@@ -28,6 +28,6 @@ useRamadanStore.subscribe((s) => {
   const { undo } = useUndo.getState();
   if (!undo) return;
   const { after } = undo;
-  const edited = (["habits", "checks", "amounts", "excused", "settings", "archives", "place"] as const).some((k) => s[k] !== after[k]);
+  const edited = (["habits", "checks", "amounts", "excused", "settings", "archives", "quran", "place"] as const).some((k) => s[k] !== after[k]);
   if (edited) dismissUndo();
 });

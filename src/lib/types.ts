@@ -45,9 +45,31 @@ export type Season = RamadanData & { id: string };
 /** Where prayer times are calculated for. `timeZone` is an IANA name. */
 export type Place = { label: string; lat: number; lng: number; timeZone: string };
 
+export type AyahRef = { surah: number; ayah: number };
+
+/** Plan to finish the Quran. The pages of each day are the amounts of the linked habit. */
+export type Khatam = {
+  habitId: string;
+  /** How many times to finish the Quran this Ramadan. */
+  times: number;
+  /** Pages already read that are not in the habit's amounts. */
+  start: number;
+};
+
+export type Quran = {
+  khatam: Khatam | null;
+  last: AyahRef | null;
+  bookmarks: AyahRef[];
+  showLatin: boolean;
+  showTranslation: boolean;
+};
+
+export const MAX_KHATAM = 10;
+
 /** Everything persisted in this browser. */
 export type AppData = RamadanData & {
   archives: Season[];
+  quran: Quran;
   /** Stays in this browser: it is left out of exports. */
   place: Place | null;
   /** ISO timestamps, or null when it never happened. */

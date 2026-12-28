@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, parseISO } from "date-fns";
-import type { AppData, Habit, Settings } from "./types";
+import type { AppData, Habit, Quran, Settings } from "./types";
 
 export const DEFAULT_HABIT_NAMES = [
   "Sahur",
@@ -68,6 +68,10 @@ export function settingsFor(startDate: string): Settings {
   return { year: Number(startDate.slice(0, 4)), startDate, totalDays: 30 };
 }
 
+export function defaultQuran(): Quran {
+  return { khatam: null, last: null, bookmarks: [], showLatin: true, showTranslation: true };
+}
+
 export function defaultData(): AppData {
   return {
     settings: settingsFor(defaultStartDate()),
@@ -76,6 +80,7 @@ export function defaultData(): AppData {
     amounts: {},
     excused: [],
     archives: [],
+    quran: defaultQuran(),
     place: null,
     lastExportAt: null,
     backupSnoozedAt: null,
