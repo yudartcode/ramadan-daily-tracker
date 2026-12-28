@@ -1,6 +1,8 @@
 import { isValid, parseISO } from "date-fns";
 import { defaultQuran, defaultStartDate, newId } from "./defaults";
+import { isProvince } from "./official";
 import { isAyahRef, sameAyah, TOTAL_PAGES } from "./quran";
+import { DEFAULT_QARI, isQari } from "./recitation";
 import { MAX_AMOUNT, MAX_KHATAM, MAX_UNIT, type AppData, type AyahRef, type Habit, type HabitKind, type Khatam, type Place, type Quran, type RamadanData, type Season, type Settings } from "./types";
 
 export const MIN_YEAR = 1400; // allows Hijri labels such as 1448
@@ -142,6 +144,7 @@ function parseQuran(x: unknown, habits: Habit[]): Quran {
     bookmarks: refs.filter((r, i) => refs.findIndex((o) => sameAyah(o, r)) === i),
     showLatin: x.showLatin !== false,
     showTranslation: x.showTranslation !== false,
+    qari: isQari(x.qari) ? x.qari : DEFAULT_QARI,
   };
 }
 
@@ -168,7 +171,9 @@ function parsePlace(x: unknown): Place | null {
   } catch {
     return null;
   }
-  return { label, lat, lng, timeZone };
+  const { province, regency } = isObj(x.official) ? x.official : {};
+  const official = isProvince(province) && typeof regency === "string" && regency ? { province, regency } : undefined;
+  return { label, lat, lng, timeZone, ...(official && { official }) };
 }
 
 const timestamp = (x: unknown) => (typeof x === "string" && isValid(parseISO(x)) ? x : null);

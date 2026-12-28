@@ -31,7 +31,7 @@ type Actions = {
   /** Remembers the last ayah read. With a day, it also moves the khatam plan. */
   readUpTo: (ref: AyahRef, day: number | null) => void;
   toggleBookmark: (ref: AyahRef) => void;
-  setReader: (patch: Partial<Pick<Quran, "showLatin" | "showTranslation">>) => void;
+  setReader: (patch: Partial<Pick<Quran, "showLatin" | "showTranslation" | "qari">>) => void;
   markExported: () => void;
   snoozeBackup: () => void;
   importData: (data: ImportedData) => void;

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CITIES } from "@/lib/cities";
 import { useRamadanStore } from "@/store/useRamadanStore";
+import OfficialPicker from "./OfficialPicker";
 
 const MY_PLACE = "Lokasi saya";
 /** Two decimals is about a kilometre: precise enough for prayer times, vague enough for privacy. */
@@ -33,7 +34,7 @@ export default function PlacePicker() {
   return (
     <div id="jadwal" className="flex scroll-mt-20 flex-col gap-3 text-sm">
       <p className="text-muted">
-        Jadwal dihitung di perangkat ini. Lokasi hanya disimpan di browser dan tidak dikirim ke mana pun.
+        Jadwal dihitung di perangkat ini. Lokasi ini hanya disimpan di browser dan tidak dikirim ke mana pun.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
@@ -56,6 +57,7 @@ export default function PlacePicker() {
         <button className="rounded-lg border border-border px-4 py-2" onClick={locate}>Pakai lokasi saya</button>
       </div>
       <p role="status" className="empty:hidden">{status}</p>
+      {place && <OfficialPicker key={`${place.label} ${place.lat} ${place.lng}`} place={place} />}
     </div>
   );
 }

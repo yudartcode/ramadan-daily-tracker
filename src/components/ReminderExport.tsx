@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { useSchedule } from "@/hooks/useSchedule";
 import { useToday } from "@/hooks/useToday";
 import { download } from "@/lib/backup";
+import { dateForDay } from "@/lib/dates";
 import { periodIsOver, reminderCalendar } from "@/lib/calendar";
 import { useRamadanStore } from "@/store/useRamadanStore";
+import ScheduleSource from "./ScheduleSource";
 
 const field = "rounded-lg border border-control bg-background px-2 py-1";
 
 export default function ReminderExport() {
   const { settings, place } = useRamadanStore();
   const now = useToday();
+  const schedule = useSchedule(dateForDay(settings, 1), dateForDay(settings, settings.totalDays));
   const [sahur, setSahur] = useState(true);
   const [sahurLead, setSahurLead] = useState(45);
   const [iftar, setIftar] = useState(true);
@@ -23,7 +27,7 @@ export default function ReminderExport() {
   const save = () =>
     download(
       `pengingat-ramadan-${settings.year}.ics`,
-      reminderCalendar(settings, place, { sahur: sahur ? sahurLead : null, iftar, review: review && reviewAt ? reviewAt : null }),
+      reminderCalendar(settings, place, { sahur: sahur ? sahurLead : null, iftar, review: review && reviewAt ? reviewAt : null }, new Date(), schedule?.on),
       "text/calendar",
     );
 
@@ -50,6 +54,7 @@ export default function ReminderExport() {
         Buka puasa, saat Maghrib
       </label>
       {!place && <p className="text-xs text-muted">Pilih kota di Jadwal Sholat untuk pengingat sahur dan buka puasa.</p>}
+      {schedule && <ScheduleSource status={schedule.status} />}
       <div className={row}>
         <label className="flex items-center gap-3">
           <input type="checkbox" className="habit-check" checked={review} onChange={() => setReview(!review)} />
@@ -59,7 +64,7 @@ export default function ReminderExport() {
       </div>
       <button
         className="self-start rounded-lg bg-primary px-4 py-2 font-medium text-surface disabled:opacity-40"
-        disabled={over || !anything}
+        disabled={over || !anything || schedule?.status === "loading"}
         onClick={save}
       >
         Unduh pengingat (.ics)

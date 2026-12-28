@@ -1,20 +1,7 @@
+import { cachedJson } from "./cachedJson";
 import { SURAHS } from "./quran";
 
 export type Ayah = { arabic: string; latin: string; translation: string };
-
-const API = "https://equran.id/api/v2/surat";
-/** Not named "ramadan-daily-…": the service worker clears those on every deploy. Raise the version to refetch. */
-const CACHE = "quran-text-v1";
-const TIMEOUT_MS = 20_000;
-
-/** Null when the browser has no Cache API (plain http) or refuses access. */
-async function openCache(): Promise<Cache | null> {
-  try {
-    return typeof caches === "undefined" ? null : await caches.open(CACHE);
-  } catch {
-    return null;
-  }
-}
 
 /** Keeps the text only (the reply is mostly audio links). Throws unless every ayah is there, in order. */
 export function parseSurah(x: unknown, surah: number): Ayah[] {
@@ -28,23 +15,19 @@ export function parseSurah(x: unknown, surah: number): Ayah[] {
   });
 }
 
-/** Text of a surah: from this device when it was opened before, otherwise from EQuran.id. */
-export async function loadSurah(surah: number): Promise<Ayah[]> {
-  const url = `${API}/${surah}`;
-  const cache = await openCache();
-  try {
-    const hit = await cache?.match(url);
-    if (hit) return (await hit.json()) as Ayah[];
-  } catch {
-    // Unreadable copy: fetch it again.
-  }
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), referrerPolicy: "no-referrer", credentials: "omit" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const ayahs = parseSurah(await res.json(), surah);
-  try {
-    await cache?.put(url, new Response(JSON.stringify(ayahs), { headers: { "Content-Type": "application/json" } }));
-  } catch {
-    // No room: reading still works, only not offline.
-  }
-  return ayahs;
+/** Text of a surah. */
+export const loadSurah = (surah: number): Promise<Ayah[]> =>
+  cachedJson("quran-text-v1", `https://equran.id/api/v2/surat/${surah}`, (x) => parseSurah(x, surah));
+
+/** Tafsir text per ayah. Throws unless every ayah has one, in order. */
+export function parseTafsir(x: unknown, surah: number): string[] {
+  const rows = (x as { data?: { tafsir?: unknown } } | null)?.data?.tafsir;
+  if (!Array.isArray(rows) || rows.length !== SURAHS[surah - 1].ayahs) throw new Error("incomplete tafsir");
+  return rows.map((row: Record<string, unknown> | null, i) => {
+    if (row?.ayat !== i + 1 || typeof row.teks !== "string") throw new Error("invalid tafsir");
+    return row.teks.trim();
+  });
 }
+
+export const loadTafsir = (surah: number): Promise<string[]> =>
+  cachedJson("tafsir-v1", `https://equran.id/api/v2/tafsir/${surah}`, (x) => parseTafsir(x, surah));

@@ -1,6 +1,6 @@
 import { addDays, format } from "date-fns";
 import { dateForDay } from "./dates";
-import { clock, prayerTimes } from "./prayer";
+import { clock, prayerTimes, type PrayerTime } from "./prayer";
 import type { Place, Settings } from "./types";
 
 export type ReminderOptions = {
@@ -35,7 +35,14 @@ function fold(line: string): string {
  * Calendar file with one alarm per reminder per day. A calendar app rings even when this app is
  * closed, which a web page without a push server cannot do.
  */
-export function reminderCalendar(settings: Settings, place: Place | null, options: ReminderOptions, now = new Date()): string {
+export function reminderCalendar(
+  settings: Settings,
+  place: Place | null,
+  options: ReminderOptions,
+  now = new Date(),
+  schedule?: (date: Date) => { times: PrayerTime[]; zone: string },
+): string {
+  const label = place?.official?.regency ?? place?.label;
   const events: string[][] = [];
   // Stable UIDs: importing again updates events instead of duplicating them.
   const add = (uid: string, start: string, summary: string, description: string) =>
@@ -59,15 +66,15 @@ export function reminderCalendar(settings: Settings, place: Place | null, option
   for (let day = 1; day <= settings.totalDays; day++) {
     const date = dateForDay(settings, day);
     if (place) {
-      const times = prayerTimes(place, date);
+      const { times, zone } = schedule?.(date) ?? { times: prayerTimes(place, date), zone: place.timeZone };
       const imsak = times.find((t) => t.key === "imsak")?.at;
       const maghrib = times.find((t) => t.key === "maghrib")?.at;
       if (options.sahur !== null && imsak) {
         const at = new Date(imsak.getTime() - options.sahur * 60_000);
-        add(`sahur-${day}`, `DTSTART:${utc(at)}`, `Sahur, imsak ${clock(imsak, place.timeZone)}`, `Ramadan hari ke-${day}, ${place.label}`);
+        add(`sahur-${day}`, `DTSTART:${utc(at)}`, `Sahur, imsak ${clock(imsak, zone)}`, `Ramadan hari ke-${day}, ${label}`);
       }
       if (options.iftar && maghrib) {
-        add(`buka-${day}`, `DTSTART:${utc(maghrib)}`, `Buka puasa ${clock(maghrib, place.timeZone)}`, `Ramadan hari ke-${day}, ${place.label}`);
+        add(`buka-${day}`, `DTSTART:${utc(maghrib)}`, `Buka puasa ${clock(maghrib, zone)}`, `Ramadan hari ke-${day}, ${label}`);
       }
     }
     if (options.review) {

@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/", label: "Dashboard", icon: "▦" },
   { href: "/today", label: "Hari Ini", icon: "✓" },
   { href: "/quran", label: "Al-Qur'an", icon: "۞" },
+  { href: "/doa", label: "Doa", icon: "✦" },
   { href: "/settings", label: "Pengaturan", icon: "⚙" },
 ];
 
@@ -39,13 +40,13 @@ export default function Nav() {
           </nav>
         </div>
       </header>
-      <nav aria-label="Utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
+      <nav aria-label="Utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur sm:hidden">
         {LINKS.map((l) => (
           <Link
             key={l.href}
             href={l.href}
             aria-current={isCurrent(l.href) ? "page" : undefined}
-            className={`flex flex-col items-center gap-0.5 py-2.5 text-xs ${
+            className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] ${
               isCurrent(l.href) ? "text-primary font-semibold" : "text-muted"
             }`}
           >

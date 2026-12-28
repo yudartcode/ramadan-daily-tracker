@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findTilawahHabit, juzOf, juzStart, khatamProgress, moveTotal, pageOf, pagesDone, pageStart, resumeAt, SURAHS, sum, totalAtPage, TOTAL_JUZ, TOTAL_PAGES } from "./quran";
-import { parseSurah } from "./quranApi";
+import { findTilawahHabit, isAyahRef, juzOf, juzStart, khatamProgress, moveTotal, pageOf, pagesDone, pageStart, resumeAt, SURAHS, sum, totalAtPage, TOTAL_JUZ, TOTAL_PAGES } from "./quran";
+import { DAILY_AYAHS } from "./dailyAyahs";
+import { audioUrl } from "./recitation";
+import { parseSurah, parseTafsir } from "./quranApi";
 import { parseImport, parseStored } from "./validate";
 
 const at = (surah: number, ayah: number) => ({ surah, ayah });
@@ -78,6 +80,22 @@ describe("parseSurah", () => {
   });
 });
 
+it("reads tafsir only when complete", () => {
+  const rows = [1, 2, 3].map((ayat) => ({ ayat, teks: ` t${ayat}` }));
+  expect(parseTafsir({ data: { tafsir: rows } }, 108)).toEqual(["t1", "t2", "t3"]);
+  for (const tafsir of [null, rows.slice(1), [rows[1], rows[0], rows[2]]]) expect(() => parseTafsir({ data: { tafsir } }, 108)).toThrow();
+});
+
+it("builds audio addresses, falling back to the default reciter", () => {
+  expect(audioUrl("03", at(2, 255))).toBe("https://cdn.equran.id/audio-partial/Abdurrahman-as-Sudais/002255.mp3");
+  expect(audioUrl("?", at(114, 6))).toContain("Misyari-Rasyid-Al-Afasi/114006.mp3");
+});
+
+it("has a different existing ayah for each day", () => {
+  expect(new Set(DAILY_AYAHS.map(([s, a]) => `${s}:${a}`)).size).toBe(30);
+  for (const [s, a, arabic, translation] of DAILY_AYAHS) expect(isAyahRef(s, a) && !!arabic && !!translation).toBe(true);
+});
+
 describe("stored Quran data", () => {
   const base = {
     settings: { year: 2027, startDate: "2027-02-08", totalDays: 30 },
@@ -86,10 +104,10 @@ describe("stored Quran data", () => {
   };
   it("is optional, and repaired when damaged", () => {
     expect(parseImport(base)).not.toHaveProperty("quran");
-    expect(parseStored(base).quran).toEqual({ khatam: null, last: null, bookmarks: [], showLatin: true, showTranslation: true });
-    const quran = { khatam: { habitId: "a", times: 1, start: -4 }, last: at(2, 287), bookmarks: [at(2, 255), at(2, 255), at(115, 1), null], showLatin: false };
+    expect(parseStored(base).quran).toEqual({ khatam: null, last: null, bookmarks: [], showLatin: true, showTranslation: true, qari: "05" });
+    const quran = { khatam: { habitId: "a", times: 1, start: -4 }, last: at(2, 287), bookmarks: [at(2, 255), at(2, 255), at(115, 1), null], showLatin: false, qari: "99" };
     expect(parseImport({ ...base, quran }).quran).toEqual({
-      khatam: { habitId: "a", times: 1, start: 0 }, last: null, bookmarks: [at(2, 255)], showLatin: false, showTranslation: true,
+      khatam: { habitId: "a", times: 1, start: 0 }, last: null, bookmarks: [at(2, 255)], showLatin: false, showTranslation: true, qari: "05",
     });
   });
   it("drops a plan whose habit is gone", () => {

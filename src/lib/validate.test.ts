@@ -58,6 +58,9 @@ describe("parseStored", () => {
     const place = { label: "Jakarta", lat: -6.18, lng: 106.83, timeZone: "Asia/Jakarta" };
     expect(parseStored({ ...ok, place }).place).toEqual(place);
     expect(parseStored({ ...ok, place: { ...place, timeZone: "Mars/Base" } }).place).toBeNull();
+    const official = { province: "Bali", regency: "Kota Denpasar" };
+    expect(parseStored({ ...ok, place: { ...place, official } }).place).toEqual({ ...place, official });
+    expect(parseStored({ ...ok, place: { ...place, official: { province: "Mars", regency: "X" } } }).place).toEqual(place);
     expect(parseStored({ ...ok, place: { ...place, lat: 200 } }).place).toBeNull();
   });
   it("throws when there is nothing to salvage", () => expect(() => parseStored({ habits: null })).toThrow());

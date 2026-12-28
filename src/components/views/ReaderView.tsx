@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Loading from "@/components/Loading";
 import { useHydrated } from "@/hooks/useHydrated";
+import RecitationBar from "@/components/RecitationBar";
 import { useKhatam } from "@/hooks/useKhatam";
+import { useLoad } from "@/hooks/useLoad";
+import { useRecitation } from "@/hooks/useRecitation";
 import { ayahLabel, isAyahRef, isPageStart, juzOf, pageOf, pagesDone, readerHref, sameAyah, SURAHS } from "@/lib/quran";
-import { loadSurah, type Ayah } from "@/lib/quranApi";
+import { loadSurah, loadTafsir, type Ayah } from "@/lib/quranApi";
 import type { AyahRef } from "@/lib/types";
 import { useRamadanStore } from "@/store/useRamadanStore";
 import { withUndo } from "@/store/undo";
@@ -35,22 +38,15 @@ export default function ReaderView() {
 
 function Reader({ surah, target }: { surah: number; target: number }) {
   const info = SURAHS[surah - 1];
-  const [ayahs, setAyahs] = useState<Ayah[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const load = useCallback(() => loadSurah(surah), [surah]);
+  const { data: ayahs, failed, retry } = useLoad(load);
+  // One request holds the tafsir of the whole surah, so it waits until the first ayah asks for it.
+  const [wantTafsir, setWantTafsir] = useState(false);
+  const loadNotes = useCallback(() => loadTafsir(surah), [surah]);
+  const tafsir = useLoad(loadNotes, wantTafsir);
+  const recitation = useRecitation(surah);
   const { showLatin, showTranslation } = useRamadanStore((s) => s.quran);
   const setReader = useRamadanStore((s) => s.setReader);
-
-  useEffect(() => {
-    let current = true;
-    loadSurah(surah).then(
-      (rows) => current && setAyahs(rows),
-      () => current && setFailed(true),
-    );
-    return () => {
-      current = false;
-    };
-  }, [surah, attempt]);
 
   useEffect(() => {
     if (ayahs && target > 1) document.getElementById(`ayat-${target}`)?.scrollIntoView();
@@ -74,6 +70,11 @@ function Reader({ surah, target }: { surah: number; target: number }) {
           <input type="checkbox" className="habit-check" checked={showTranslation} onChange={() => setReader({ showTranslation: !showTranslation })} />
           Terjemahan
         </label>
+        {ayahs && recitation.ayah === null && (
+          <button className="ml-auto font-medium text-primary underline" onClick={() => recitation.play(target)}>
+            <span aria-hidden>▶︎</span> Putar {target > 1 ? `dari ayat ${target}` : "surah"}
+          </button>
+        )}
       </div>
 
       {failed ? (
@@ -81,10 +82,7 @@ function Reader({ surah, target }: { surah: number; target: number }) {
           <p>Surah ini belum bisa dimuat. Periksa koneksi internet. Surah yang pernah dibuka tetap bisa dibaca saat offline.</p>
           <button
             className="mt-3 rounded-lg bg-primary px-4 py-2 font-medium text-surface"
-            onClick={() => {
-              setFailed(false);
-              setAttempt(attempt + 1);
-            }}
+            onClick={retry}
           >
             Coba lagi
           </button>
@@ -92,28 +90,50 @@ function Reader({ surah, target }: { surah: number; target: number }) {
       ) : ayahs ? (
         <ol className="flex flex-col gap-3">
           {ayahs.map((a, i) => (
-            <AyahItem key={i} verse={{ surah, ayah: i + 1 }} text={a} showLatin={showLatin} showTranslation={showTranslation} />
+            <AyahItem
+              key={i}
+              verse={{ surah, ayah: i + 1 }}
+              text={a}
+              showLatin={showLatin}
+              showTranslation={showTranslation}
+              playing={recitation.ayah === i + 1}
+              onPlay={() => recitation.play(i + 1)}
+              tafsir={{ text: tafsir.data?.[i], failed: tafsir.failed, retry: tafsir.retry, open: () => setWantTafsir(true) }}
+            />
           ))}
         </ol>
       ) : (
         <Loading />
       )}
 
+      {/* No captions: the text being recited is on the page. */}
+      <audio {...recitation.audioProps} />
+      <RecitationBar surah={surah} recitation={recitation} />
+
       <nav aria-label="Surah lain" className="flex justify-between gap-3 text-sm">
         {surah > 1 ? <Link className={smallBtn} href={readerHref({ surah: surah - 1, ayah: 1 })}>← {SURAHS[surah - 2].name}</Link> : <span />}
         {surah < SURAHS.length && <Link className={smallBtn} href={readerHref({ surah: surah + 1, ayah: 1 })}>{SURAHS[surah].name} →</Link>}
       </nav>
       <p className="text-xs text-muted">
-        Teks Arab, latin, dan terjemahan: Kemenag RI melalui{" "}
-        <a href="https://equran.id" target="_blank" rel="noreferrer" className="underline">EQuran.id</a>.
+        Teks Arab, latin, terjemahan, dan tafsir: Kemenag RI melalui{" "}
+        <a href="https://equran.id" target="_blank" rel="noreferrer" className="underline">EQuran.id</a>. Murottal diputar langsung dari sana dan butuh internet.
       </p>
     </article>
   );
 }
 
-type ItemProps = { verse: AyahRef; text: Ayah; showLatin: boolean; showTranslation: boolean };
+type ItemProps = {
+  verse: AyahRef;
+  text: Ayah;
+  showLatin: boolean;
+  showTranslation: boolean;
+  playing: boolean;
+  onPlay: () => void;
+  /** `open` starts loading; `text` is there once loaded. */
+  tafsir: { text?: string; failed: boolean; retry: () => void; open: () => void };
+};
 
-function AyahItem({ verse, text, showLatin, showTranslation }: ItemProps) {
+function AyahItem({ verse, text, showLatin, showTranslation, playing, onPlay, tafsir }: ItemProps) {
   const { khatam, day } = useKhatam();
   const isLast = useRamadanStore((s) => sameAyah(s.quran.last, verse));
   const marked = useRamadanStore((s) => s.quran.bookmarks.some((b) => sameAyah(b, verse)));
@@ -127,7 +147,7 @@ function AyahItem({ verse, text, showLatin, showTranslation }: ItemProps) {
       {(isPageStart(verse) || verse.ayah === 1) && (
         <p className="py-2 text-center text-xs text-muted">Halaman {pageOf(verse)} · Juz {juzOf(verse)}</p>
       )}
-      <div className={`rounded-xl border bg-surface p-4 ${isLast ? "border-primary" : "border-border"}`}>
+      <div className={`rounded-xl border bg-surface p-4 ${playing ? "border-accent ring-1 ring-accent" : isLast ? "border-primary" : "border-border"}`}>
         <p lang="ar" className="quran-text text-3xl leading-[2.1]">{text.arabic}</p>
         {showLatin && <p className="mt-3 text-sm text-primary">{text.latin}</p>}
         {showTranslation && <p className="mt-2 text-sm">{text.translation}</p>}
@@ -136,6 +156,9 @@ function AyahItem({ verse, text, showLatin, showTranslation }: ItemProps) {
             Ayat {verse.ayah}
             {isLast && <span className="font-semibold text-primary"> · terakhir dibaca</span>}
           </span>
+          <button className={smallBtn} onClick={onPlay}>
+            <span aria-hidden>▶︎</span> Putar<span className="sr-only"> {label}</span>
+          </button>
           <button className={smallBtn} aria-pressed={marked} onClick={() => toggleBookmark(verse)}>
             <span aria-hidden>{marked ? "★" : "☆"}</span> Bookmark<span className="sr-only"> {label}</span>
           </button>
@@ -151,6 +174,16 @@ function AyahItem({ verse, text, showLatin, showTranslation }: ItemProps) {
             Baca sampai sini<span className="sr-only"> {label}</span>
           </button>
         </div>
+        <details className="mt-3 text-sm" onToggle={(e) => e.currentTarget.open && tafsir.open()}>
+          <summary className="cursor-pointer text-muted">Tafsir<span className="sr-only"> {label}</span></summary>
+          {tafsir.failed ? (
+            <p role="alert" className="mt-2">
+              Tafsir belum bisa dimuat. <button className="font-medium text-primary underline" onClick={tafsir.retry}>Coba lagi</button>
+            </p>
+          ) : (
+            <p className="mt-2 whitespace-pre-line">{tafsir.text ?? "Memuat…"}</p>
+          )}
+        </details>
       </div>
     </li>
   );

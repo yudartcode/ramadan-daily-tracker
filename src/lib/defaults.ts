@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, parseISO } from "date-fns";
+import { DEFAULT_QARI } from "./recitation";
 import type { AppData, Habit, Quran, Settings } from "./types";
 
 export const DEFAULT_HABIT_NAMES = [
@@ -69,7 +70,7 @@ export function settingsFor(startDate: string): Settings {
 }
 
 export function defaultQuran(): Quran {
-  return { khatam: null, last: null, bookmarks: [], showLatin: true, showTranslation: true };
+  return { khatam: null, last: null, bookmarks: [], showLatin: true, showTranslation: true, qari: DEFAULT_QARI };
 }
 
 export function defaultData(): AppData {

@@ -42,8 +42,11 @@ export type RamadanData = Log & {
 /** A finished Ramadan, kept read-only for comparison. */
 export type Season = RamadanData & { id: string };
 
-/** Where prayer times are calculated for. `timeZone` is an IANA name. */
-export type Place = { label: string; lat: number; lng: number; timeZone: string };
+/** Area of a Kemenag schedule, spelled as EQuran.id does. */
+export type OfficialPlace = { province: string; regency: string };
+
+/** Where prayer times are calculated for. `timeZone` is an IANA name. `official` is opt-in: it is sent to EQuran.id. */
+export type Place = { label: string; lat: number; lng: number; timeZone: string; official?: OfficialPlace };
 
 export type AyahRef = { surah: number; ayah: number };
 
@@ -62,6 +65,8 @@ export type Quran = {
   bookmarks: AyahRef[];
   showLatin: boolean;
   showTranslation: boolean;
+  /** Reciter, see QARIS. */
+  qari: string;
 };
 
 export const MAX_KHATAM = 10;

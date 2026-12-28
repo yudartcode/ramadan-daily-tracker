@@ -2,7 +2,7 @@
 const CACHE = `ramadan-daily-${new URL(self.location.href).searchParams.get("v") ?? "0"}`;
 // "/" or "/<repository>/": wherever this file is served from.
 const BASE = new URL("./", self.location.href).pathname;
-const PAGES = ["", "today/", "quran/", "quran/baca/", "settings/"].map((p) => BASE + p);
+const PAGES = ["", "today/", "quran/", "quran/baca/", "doa/", "jadwal/", "settings/"].map((p) => BASE + p);
 const EXTRA = ["manifest.webmanifest", "icon.svg", "icon-192.png"].map((p) => BASE + p);
 const STATIC = `${BASE}_next/static/`;
 const NETWORK_TIMEOUT_MS = 4000;

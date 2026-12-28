@@ -275,13 +275,77 @@ test("target habit: done when the amount is reached", async ({ page }) => {
   await expect(page.getByLabel("Jumlah Puasa")).toHaveValue("3");
 });
 
+test("Kemenag schedule: opt in, used everywhere, kept offline, calculated as fallback", async ({ page }) => {
+  const api = await mockQuran(page);
+  const denpasar = { label: "Denpasar", lat: -8.65, lng: 115.22, timeZone: "Asia/Makassar" };
+  await open(page, "settings/", { seed: { ...base, place: denpasar } });
+  await expect(page.getByLabel("Provinsi")).toHaveValue("");
+  expect(api.calls).toBe(0);
+  await page.getByLabel("Provinsi").selectOption("Bali");
+  await page.getByLabel("Kabupaten/kota").selectOption("Kota Denpasar");
+  await expect(page.getByText("Data Kemenag melalui EQuran.id.")).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Unduh pengingat/ }).click()]);
+  expect(readFileSync(await file.path(), "utf8").match(/SUMMARY:Buka puasa 18:44/g)).toHaveLength(30);
+
+  api.down = true;
+  await page.goto("today/");
+  await expect(page.getByText("Data Kemenag melalui EQuran.id.")).toBeVisible();
+  await expect(page.getByText("18:44")).toBeVisible();
+  await page.getByRole("link", { name: "Jadwal sebulan" }).click();
+  await expect(page.getByRole("row")).toHaveCount(31);
+  await expect(page.locator("tr[aria-current=date]")).toContainText("8 Sen, 15 Feb");
+  await expect(page.getByRole("cell", { name: "18:44" })).toHaveCount(30);
+
+  await page.evaluate(() => caches.delete("jadwal-kemenag-v1"));
+  await page.reload();
+  await expect(page.getByText("Jadwal Kemenag belum bisa dimuat")).toBeVisible();
+  await expect(page.getByRole("row")).toHaveCount(31);
+
+  await page.goto("settings/");
+  await page.getByLabel("Provinsi").selectOption("");
+  expect((await stored(page)).place).toEqual(denpasar);
+});
+
+test("dua: opened on the daily page only when asked, searchable", async ({ page }) => {
+  const api = await mockQuran(page);
+  await open(page, "today/", { time: "2027-03-01T10:00:00+07:00" });
+  await expect(page.getByText("Doa Berbuka Puasa")).toBeVisible();
+  expect(api.calls).toBe(0);
+  await page.getByText("Doa Malam Lailatul Qadar").click();
+  await expect(page.getByText("arti 2")).toBeVisible();
+  await page.getByRole("link", { name: "Semua doa" }).first().click();
+  await expect(page.getByText("3 doa")).toBeVisible();
+  await page.getByLabel("Cari doa").fill("kendaraan naik");
+  await expect(page.getByText("1 doa")).toBeVisible();
+  await page.getByText("Doa Naik Kendaraan").click();
+  await expect(page.getByText("latin 3")).toBeVisible();
+});
+
 /** Stands in for EQuran.id. Counts requests, and can be switched to failing. */
 async function mockQuran(page: Page) {
   const api = { calls: 0, down: false };
   await page.context().route("https://equran.id/**", (route) => {
     api.calls++;
     if (api.down) return route.abort();
-    const surah = Number(new URL(route.request().url()).pathname.split("/").pop());
+    const url = new URL(route.request().url());
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    if (url.pathname === "/api/doa") {
+      const doa = (id: number, nama: string, grup: string) => ({ id, nama, grup, ar: "اَللَّهُمَّ", tr: `latin ${id}`, idn: `arti ${id}`, tentang: `sumber ${id}` });
+      return route.fulfill({ headers, json: { data: [doa(1, "Doa Berbuka Puasa", "Puasa"), doa(2, "Doa Malam Lailatul Qadar", "Ramadhan"), doa(3, "Doa Naik Kendaraan", "Perjalanan")] } });
+    }
+    if (url.pathname.endsWith("/kabkota")) return route.fulfill({ headers, json: { data: ["Kab. Badung", "Kota Denpasar"] } });
+    if (url.pathname.endsWith("/shalat")) {
+      const [y, m] = [Number(url.searchParams.get("tahun")), Number(url.searchParams.get("bulan"))];
+      const jadwal = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => ({
+        tanggal_lengkap: `${y}-${String(m).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`,
+        imsak: "04:51", subuh: "05:01", terbit: "06:17", dzuhur: "12:37", ashar: "15:51", maghrib: "18:44", isya: "20:01",
+      }));
+      return route.fulfill({ headers, json: { data: { jadwal } } });
+    }
+    const surah = Number(url.pathname.split("/").pop());
+    if (url.pathname.includes("/tafsir/")) {
+      return route.fulfill({ headers, json: { data: { tafsir: [1, 2, 3].map((ayat) => ({ ayat, teks: `tafsir ${surah}:${ayat}` })) } } });
+    }
     const count = { 1: 7, 2: 286, 108: 3 }[surah] ?? 0;
     const ayat = Array.from({ length: count }, (_, i) => ({
       nomorAyat: i + 1, teksArab: "الۤمّۤ", teksLatin: `latin ${surah}:${i + 1}`, teksIndonesia: `arti ${surah}:${i + 1}`,
@@ -375,6 +439,76 @@ test("reader: opened surahs work without a connection, others can be retried", a
   await expect(page.getByText("arti 1:7")).toBeVisible();
 });
 
+/** A quarter of a second of silence. */
+function silence(): Buffer {
+  const size = 2000;
+  const wav = Buffer.alloc(44 + size, 128);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + size, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(size, 40);
+  return wav;
+}
+
+test("recitation: goes on to the last ayah, reciter is remembered, failure can be retried", async ({ page }) => {
+  await mockQuran(page);
+  const played: string[] = [];
+  let down = false;
+  await page.context().route("https://cdn.equran.id/**", (route) => {
+    played.push(new URL(route.request().url()).pathname.split("/").slice(-2).join("/"));
+    return down ? route.abort() : route.fulfill({ contentType: "audio/wav", body: silence() });
+  });
+  await open(page, "quran/baca/?surat=108");
+  const bar = page.getByRole("region", { name: "Murottal" });
+  await page.getByRole("button", { name: "Putar surah" }).click();
+  await expect(bar).toBeVisible();
+  await expect(bar).toBeHidden();
+  expect([...new Set(played)]).toEqual([1, 2, 3].map((n) => `Misyari-Rasyid-Al-Afasi/10800${n}.mp3`));
+
+  down = true;
+  await page.getByRole("button", { name: /^Putar .*: 3$/ }).click();
+  await expect(bar.getByRole("alert")).toBeVisible();
+  await bar.getByLabel("Qari").selectOption("Yasser Al-Dosari");
+  await expect(bar.getByRole("alert")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect((await stored(page)).quran.qari).toBe("06");
+  down = false;
+  await bar.getByRole("button", { name: "Lanjutkan" }).click();
+  await expect(bar).toBeHidden();
+  expect(played.at(-1)).toBe("Yasser-Al-Dosari/108003.mp3");
+});
+
+test("tafsir: loaded once, when first opened", async ({ page }) => {
+  const api = await mockQuran(page);
+  await open(page, "quran/baca/?surat=108");
+  await expect(page.getByText("arti 108:3")).toBeVisible();
+  expect(api.calls).toBe(1);
+  await page.locator("#ayat-2 summary").click();
+  await expect(page.getByText("tafsir 108:2")).toBeVisible();
+  await page.locator("#ayat-3 summary").click();
+  await expect(page.getByText("tafsir 108:3")).toBeVisible();
+  expect(api.calls).toBe(2);
+});
+
+test("daily ayah: follows the day without any request, and opens the reader", async ({ page }) => {
+  const api = await mockQuran(page);
+  await open(page, "today/");
+  await expect(page.getByRole("heading", { name: "Ayat hari ke-8" })).toBeVisible();
+  await page.getByRole("button", { name: "Sebelumnya" }).click();
+  await expect(page.getByRole("heading", { name: "Ayat hari ke-7" })).toBeVisible();
+  expect(api.calls).toBe(0);
+  await page.getByRole("link", { name: /^QS\. / }).click();
+  await expect(page).toHaveURL(/surat=3&ayat=133$/);
+});
+
 test("optional habit does not lower the score", async ({ page }) => {
   await open(page, "settings/");
   await page.getByLabel("Jenis Tarawih").selectOption("optional");
@@ -447,10 +581,13 @@ test("offline: every page loads, ticks are saved, links work", async ({ page, co
   await open(page, "today/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
-  for (const path of ["./", "quran/", "quran/baca/?surat=2", "settings/", "today/"]) {
+  for (const path of ["./", "quran/", "quran/baca/?surat=2", "doa/", "jadwal/", "settings/", "today/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
   }
+  // Only the web font itself: its local() fallback may not exist on this computer. Includes a space, which is in another file.
+  const fonts = page.evaluate(() => document.fonts.load("20px 'Scheherazade New'", "ا ب").then((f) => f.map((x) => x.status)));
+  expect(await fonts).toEqual(["loaded", "loaded"]);
   await box(page, "Sahur").check();
   await page.getByRole("link", { name: "Dashboard" }).first().click();
   await expect(page.getByLabel("Sahur hari ke-8")).toBeChecked();
@@ -462,7 +599,7 @@ test("phone: today's column is in view and nothing overflows", async ({ page }) 
   const x = (await page.getByLabel("Sahur hari ke-8").boundingBox())!.x;
   expect(x).toBeGreaterThan(137);
   expect(x).toBeLessThan(290);
-  for (const path of ["./", "today/", "settings/", "quran/"]) {
+  for (const path of ["./", "today/", "settings/", "quran/", "doa/", "jadwal/"]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
@@ -472,12 +609,13 @@ test("phone: today's column is in view and nothing overflows", async ({ page }) 
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accessibility, ${colorScheme}`, () => {
     test.use({ colorScheme });
-    for (const path of ["./", "today/", "settings/", "tidak-ada", "quran/", "quran/baca/?surat=108"]) {
+    for (const path of ["./", "today/", "settings/", "tidak-ada", "quran/", "quran/baca/?surat=108", "doa/", "jadwal/"]) {
       test(path, async ({ page }) => {
         await mockQuran(page);
         await open(page, path, { seed: { ...base, checks: { a: Array(8).fill(true) }, archives: [{ ...base, id: "x" }], place: JAKARTA, excused: [5],
           quran: { khatam: { habitId: "c", times: 2, start: 30 }, last: { surah: 108, ayah: 1 }, bookmarks: [{ surah: 2, ayah: 255 }] },
           habits: [base.habits[0], { ...base.habits[1], kind: "optional" }, { ...base.habits[2], kind: "target", target: 20, unit: "halaman" }] } });
+        if (path === "doa/") await page.getByText("Doa Berbuka Puasa").click();
         if (path.includes("baca")) await expect(page.getByText("arti 108:3")).toBeVisible();
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       });
@@ -491,7 +629,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("no console errors, titles and content security policy are set", async ({ page }) => {
   const errors: string[] = [];
-  const titles = { "./": "Dashboard", "today/": "Hari Ini", "settings/": "Pengaturan", "quran/": "Al-Qur'an" };
+  const titles = { "./": "Dashboard", "today/": "Hari Ini", "settings/": "Pengaturan", "quran/": "Al-Qur'an", "jadwal/": "Jadwal Imsakiyah" };
   await open(page, "./");
   // Only now: seeding opens a bare SVG, for which Chrome may ask for a favicon outside the base path.
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
